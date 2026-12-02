@@ -12,7 +12,7 @@ Site de documentação (estilo Docusaurus) **sem banco de dados e sem servidor**
 - `content/checklist.json` — checklist do culto (itens podem ter link para uma página de tutorial).
 - `content/mensagens.json` — mensagens da transmissão (cada uma com botão **Copiar**).
 
-Site: `#/docs/<caminho>` · `#/checklist` · `#/mensagens` · `#/outros` (gerador de QR code; arquivos enviados ficam em `arquivos/`) · Editor: `#/editor` (pede login).
+Site: `#/docs/<caminho>` · `#/checklist` · `#/mensagens` · `#/outros` (gerador de QR code; arquivo vai direto do PC para o celular via WebRTC, `#/receber/<id>`) · Editor: `#/editor` (pede login).
 
 ## Hospedar (única coisa necessária)
 

@@ -3,7 +3,7 @@ import qrcode from './vendor/qrcode.mjs';
 import { h, icon, toast } from './ui.js';
 import { CONFIG } from './config.js';
 import * as S from './store.js';
-import { bytesToB64 } from './github.js';
+import { startSender, fmtSize } from './p2p.js';
 
 // a biblioteca usa Latin-1 por padrão; troca por UTF-8 (acentos e emojis)
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s));
@@ -12,9 +12,7 @@ const TYPES = [
   ['link', 'Link / texto', 'link'], ['wifi', 'Wi‑Fi', 'wifi'], ['whats', 'WhatsApp', 'message'],
   ['tel', 'Telefone', 'phone'], ['email', 'E‑mail', 'mail'], ['file', 'Arquivo', 'upload'],
 ];
-const MAX_FILE = 25 * 1024 * 1024;
 const esc = (s) => String(s).replace(/([\;,:"])/g, '\\$1');
-const slug = (n) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '') || 'arquivo';
 const siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 
 function build(type, v) {
@@ -48,10 +46,10 @@ function download(name, blob) {
 export async function mountOutros(root, ctx = {}) {
   const m = await S.loadManifest().catch(() => ({}));
   ctx.brand = m.title || CONFIG.siteName;
-  const logged = () => !!S.state.auth;
+  let sender = null;
   let type = 'link', ecl = 'M', fg = '#000000', bg = '#ffffff';
   const v = { sec: 'WPA' };
-  let svg = '', fileBusy = false;
+  let svg = '';
 
   const preview = h('div', { class: 'qr-box', 'aria-live': 'polite' });
   const info = h('p', { class: 'qr-info' });
@@ -104,28 +102,23 @@ export async function mountOutros(root, ctx = {}) {
 
   function drawFile() {
     const st = h('p', { class: 'qr-note' });
-    const pick = h('input', { type: 'file', hidden: true, onchange: (e) => up(e.target.files[0]) });
-    const drop = h('button', { class: 'qr-drop', type: 'button', onclick: () => pick.click() }, icon('upload', 22), h('b', {}, v.fileName || 'Escolher arquivo'), h('span', {}, v.fileName ? 'Clique para trocar' : `Até ${MAX_FILE / 1048576} MB`));
-    async function up(f) {
-      if (!f || fileBusy) return;
-      if (f.size > MAX_FILE) { toast('Arquivo maior que 25 MB', { type: 'error' }); return; }
-      fileBusy = true; st.textContent = 'Enviando…'; v.url = '';
+    const bar = h('div', { class: 'tx-bar', hidden: true }, h('i', {}));
+    const pick = h('input', { type: 'file', hidden: true, onchange: (e) => start(e.target.files[0]) });
+    const drop = h('button', { class: 'qr-drop', type: 'button', onclick: () => pick.click() }, icon('upload', 22), h('b', {}, v.fileName || 'Escolher arquivo'), h('span', {}, v.fileName ? `${fmtSize(v.fileSize)} · clique para trocar` : 'Vai direto para o celular, sem enviar para nenhum servidor'));
+    async function start(f) {
+      if (!f) return;
+      sender?.destroy(); sender = null; v.url = ''; v.fileName = f.name; v.fileSize = f.size; drawFile();
+      const st2 = form.querySelector('.qr-note'), bar2 = form.querySelector('.tx-bar'); st2.textContent = 'Preparando…';
       try {
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        const dot = f.name.lastIndexOf('.');
-        const name = `${Date.now().toString(36)}-${slug(dot > 0 ? f.name.slice(0, dot) : f.name)}${dot > 0 ? slug(f.name.slice(dot)) : ''}`;
-        const path = `arquivos/${name}`;
-        await S.state.gh.commit({ message: `Envia arquivo ${f.name} para o QR`, files: [{ path, b64: bytesToB64(bytes) }], mode: 'direct' });
-        v.fileName = f.name; v.url = siteBase() + path;
-        st.textContent = 'Enviado. O link pode levar cerca de 1 minuto para abrir (o GitHub Pages ainda está publicando).';
-        toast('Arquivo enviado', { type: 'ok' });
-      } catch (e) { st.textContent = ''; toast(e.message || 'Falha no envio', { type: 'error' }); }
-      fileBusy = false; drawFile();
+        sender = await startSender(f, {
+          onId: (id) => { v.url = siteBase() + '#/receber/' + id; st2.textContent = 'Escaneie com o celular. Mantenha esta página aberta até terminar.'; render(); },
+          onState: (s) => { if (s === 'sending') { bar2.hidden = false; st2.textContent = 'Enviando…'; } if (s === 'done') st2.textContent = 'Enviado! Pode escanear de novo para outro aparelho.'; },
+          onProgress: (p) => { bar2.firstChild.style.width = (p * 100).toFixed(1) + '%'; },
+          onError: (m) => { st2.textContent = m; },
+        });
+      } catch (e) { st2.textContent = e.message || 'Falha ao iniciar'; }
     }
-    if (!logged()) { form.append(h('p', { class: 'qr-note' }, 'Para enviar um arquivo é preciso entrar: ele é guardado no repositório do site. ', h('a', { href: '#/login/outros' }, 'Entrar')), h('p', { class: 'qr-note' }, 'Ou, se o arquivo já está online (Drive, Dropbox…), use a aba "Link / texto".')); return; }
-    form.replaceChildren(drop, pick, st, h('p', { class: 'qr-note warn' }, 'Atenção: o repositório é público, então quem tiver o link consegue abrir o arquivo. Não envie nada sensível.'),
-      v.url ? h('p', { class: 'qr-note' }, h('a', { href: v.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir arquivo')) : null);
-    if (st.textContent === '' && v.url) st.textContent = 'Arquivo enviado.';
+    form.replaceChildren(drop, pick, st, bar, h('p', { class: 'qr-note' }, 'O arquivo vai direto deste aparelho para o celular. Esta página precisa continuar aberta durante a transferência.'));
     render();
   }
 
@@ -144,5 +137,5 @@ export async function mountOutros(root, ctx = {}) {
       h('div', { class: 'qr-body' }, tabs, h('div', { class: 'qr-grid' }, h('div', {}, form, opts), h('div', { class: 'qr-out' }, preview, info, actions)))));
   root.append(main);
   drawForm();
-  return () => {};
+  return () => { sender?.destroy(); };
 }

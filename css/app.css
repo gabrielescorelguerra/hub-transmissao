@@ -656,3 +656,6 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 .qr-drop:hover { border-color: var(--primary); } .qr-drop b { color: var(--text); word-break: break-all; }
 .qr-note { margin: 0; font-size: 12.5px; color: var(--muted); } .qr-note.warn { color: var(--red, #c2410c); }
 @media (max-width: 640px) { .qr-grid { grid-template-columns: 1fr; } .qr-out { max-width: 320px; margin: 0 auto; width: 100%; } }
+.tx { align-items: center; text-align: center; padding: 32px 20px; } .tx h2 { margin: 0; word-break: break-all; }
+.tx-bar { height: 8px; width: 100%; border-radius: 99px; background: var(--hover); overflow: hidden; } .tx-bar[hidden] { display: none; }
+.tx-bar i { display: block; height: 100%; width: 0; background: var(--primary); transition: width .15s linear; }

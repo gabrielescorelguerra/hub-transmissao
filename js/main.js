@@ -15,7 +15,7 @@ let seq = 0;
 function parseHash() {
   const raw = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
   const [area, ...rest] = raw.split('/');
-  if (['editor', 'docs', 'checklist', 'mensagens', 'outros', 'login'].includes(area)) return { area, path: rest.join('/') };
+  if (['editor', 'docs', 'checklist', 'mensagens', 'outros', 'receber', 'login'].includes(area)) return { area, path: rest.join('/') };
   return { area: 'docs', path: '' };
 }
 
@@ -33,6 +33,10 @@ async function mountArea(r, root, ctx, my) {
   if (r.area === 'outros') {
     const { mountOutros } = await import('./outros.js');
     return { cleanup: await mountOutros(root, ctx) };
+  }
+  if (r.area === 'receber') {
+    const { mountReceber } = await import('./receber.js');
+    return { cleanup: await mountReceber(root, r.path, ctx) };
   }
   if (r.area === 'editor') {
     if (!S.state.auth) return loginThen(() => route());
