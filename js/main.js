@@ -15,7 +15,7 @@ let seq = 0;
 function parseHash() {
   const raw = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
   const [area, ...rest] = raw.split('/');
-  if (['editor', 'docs', 'checklist', 'mensagens', 'login'].includes(area)) return { area, path: rest.join('/') };
+  if (['editor', 'docs', 'checklist', 'mensagens', 'outros', 'login'].includes(area)) return { area, path: rest.join('/') };
   return { area: 'docs', path: '' };
 }
 
@@ -30,6 +30,10 @@ async function mountArea(r, root, ctx, my) {
     const { mountList } = await import('./lists.js');
     return { cleanup: await mountList(root, r.area, ctx) };
   }
+  if (r.area === 'outros') {
+    const { mountOutros } = await import('./outros.js');
+    return { cleanup: await mountOutros(root, ctx) };
+  }
   if (r.area === 'editor') {
     if (!S.state.auth) return loginThen(() => route());
     const { mountEditor } = await import('./editor/app.js');
@@ -43,7 +47,7 @@ async function mountArea(r, root, ctx, my) {
 async function route() {
   const my = ++seq;
   const r = parseHash();
-  const tab = ['docs', 'checklist', 'mensagens'].includes(r.area) ? r.area : null;
+  const tab = ['docs', 'checklist', 'mensagens', 'outros'].includes(r.area) ? r.area : null;
   shell.setActive(tab);                     // a aba já desliza enquanto a tela carrega
   if (r.area === 'docs' && viewer && r.path) {
     try { await viewer.update(r.path); } catch (e) { console.error(e); toast(e.message || 'Erro ao abrir a página', { type: 'error' }); }

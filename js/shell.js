@@ -3,7 +3,7 @@ import { h, icon, toggleTheme, clear, toast } from './ui.js';
 import { motionOn, setMotion } from './motion.js';
 import { CONFIG } from './config.js';
 
-const AREAS = [['docs', '#/', 'Documentação'], ['checklist', '#/checklist', 'Checklist'], ['mensagens', '#/mensagens', 'Mensagens']];
+const AREAS = [['docs', '#/', 'Documentação'], ['checklist', '#/checklist', 'Checklist'], ['mensagens', '#/mensagens', 'Mensagens'], ['outros', '#/outros', 'Outros']];
 
 export function createShell(root) {
   const themeIcon = () => icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 18);
