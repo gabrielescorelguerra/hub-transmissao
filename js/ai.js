@@ -7,18 +7,27 @@ export const PROVIDERS = {
   gemini: { label: 'Google Gemini', model: 'gemini-flash-latest', keyUrl: 'https://aistudio.google.com/apikey', search: 'Pesquisa do Google (grounding)' },
   openrouter: { label: 'OpenRouter', model: 'openrouter/auto', keyUrl: 'https://openrouter.ai/keys', search: 'Plugin de busca na web' },
 };
-const DEFAULTS = { provider: 'gemini', keys: {}, models: {}, search: false, autocomplete: false, staleMonths: 6 };
+const DEFAULTS = { provider: 'gemini', keys: {}, models: {}, search: false, acMode: 'off', acModel: '', acDaily: 150, staleMonths: 6 };
 
 export function cfg() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (raw.autocomplete === true && !raw.acMode) raw.acMode = 'auto';   // migra a opção antiga (liga/desliga)
+    return { ...DEFAULTS, ...raw };
+  } catch { return { ...DEFAULTS }; }
 }
+// contador diário de sugestões do autocomplete (trava de segurança contra gasto inesperado)
+const CK = 'hub.ai.count';
+const today = () => new Date().toISOString().slice(0, 10);
+export function acUsed() { try { const o = JSON.parse(localStorage.getItem(CK) || '{}'); return o.d === today() ? o.n : 0; } catch { return 0; } }
+export function acBump() { try { localStorage.setItem(CK, JSON.stringify({ d: today(), n: acUsed() + 1 })); } catch { /* ignora */ } }
 export function saveCfg(patch) {
   const c = { ...cfg(), ...patch };
   try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* ignora */ }
   return c;
 }
 export const isConfigured = () => { const c = cfg(); return !!c.keys?.[c.provider]; };
-const modelOf = (c) => (c.models?.[c.provider] || PROVIDERS[c.provider].model).replace(/^models\//, '');
+const modelOf = (c, override) => (override || c.models?.[c.provider] || PROVIDERS[c.provider].model).replace(/^models\//, '');
 
 export class AiError extends Error {}
 const explain = (status, body) => {
@@ -31,7 +40,7 @@ const explain = (status, body) => {
 };
 
 /** Chama a IA. Devolve { text, sources:[{url,title}] }. `search` liga a pesquisa na web do provedor. */
-export async function complete({ system = '', prompt, temperature = 0.4, maxTokens = 2048, search = false, signal } = {}) {
+export async function complete({ system = '', prompt, temperature = 0.4, maxTokens = 2048, search = false, model, signal } = {}) {
   const c = cfg(); const key = c.keys?.[c.provider];
   if (!key) throw new AiError('Configure a chave da IA primeiro.');
   let res;
@@ -43,11 +52,11 @@ export async function complete({ system = '', prompt, temperature = 0.4, maxToke
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         ...(search ? { tools: [{ google_search: {} }] } : {}),
       };
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelOf(c))}:generateContent`, {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelOf(c, model))}:generateContent`, {
         method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
     } else {
       const body = {
-        model: modelOf(c), temperature, max_tokens: maxTokens,
+        model: modelOf(c, model), temperature, max_tokens: maxTokens,
         messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }],
         ...(search ? { plugins: [{ id: 'web' }] } : {}),
       };
@@ -107,6 +116,8 @@ export function openAiSettings() {
     const keyLink = h('a', { target: '_blank', rel: 'noopener noreferrer' }, 'Criar chave');
     const check = (label, key, hint) => h('label', { class: 'qr-check ai-opt' }, h('input', { type: 'checkbox', checked: !!c[key], onchange: (e) => { c = saveCfg({ [key]: e.target.checked }); } }), h('span', {}, label, hint ? h('small', {}, hint) : null));
     const months = h('input', { class: 'input', type: 'number', min: 1, max: 60, style: { width: '90px' }, value: c.staleMonths, onchange: (e) => { c = saveCfg({ staleMonths: Math.max(1, Math.min(60, +e.target.value || 6)) }); } });
+    const acModelIn = h('input', { class: 'input', list: 'ai-models', autocomplete: 'off', placeholder: 'mesmo modelo acima', value: c.acModel || '', oninput: (e) => { c = saveCfg({ acModel: e.target.value.trim() }); } });
+    const acCap = h('input', { class: 'input', type: 'number', min: 10, max: 5000, style: { width: '110px' }, value: c.acDaily, onchange: (e) => { c = saveCfg({ acDaily: Math.max(10, Math.min(5000, +e.target.value || 150)) }); } });
     const searchLbl = h('span', {});
     const body = h('div', { class: 'qr-form' });
     function draw() {
@@ -142,7 +153,11 @@ export function openAiSettings() {
       h('p', { class: 'qr-note' }, 'A chave fica só neste navegador. Ela não é enviada ao GitHub nem publicada no site; só vai para o provedor escolhido, nas chamadas de IA.'),
       h('div', { class: 'ai-sep' }),
       h('label', { class: 'qr-check ai-opt' }, h('input', { type: 'checkbox', checked: !!c.search, onchange: (e) => { c = saveCfg({ search: e.target.checked }); } }), h('span', {}, 'Pesquisar na web ao revisar (', searchLbl, ')', h('small', {}, 'Ajuda a achar informação ultrapassada. Gasta mais e demora mais.'))),
-      check('Autocomplete enquanto escrevo', 'autocomplete', 'Sugere a continuação do parágrafo quando você pausa. Tab aceita, Esc ignora. Faz uma chamada a cada pausa.'),
+      h('label', { class: 'qr-field' }, h('span', {}, 'Autocomplete'),
+        h('select', { class: 'select', onchange: (e) => { c = saveCfg({ acMode: e.target.value }); } },
+          ...[['off', 'Desligado'], ['manual', 'Só quando eu pedir (Ctrl+Espaço): gasta menos'], ['auto', 'Automático ao pausar a digitação']].map(([k, l]) => h('option', { value: k, selected: c.acMode === k }, l)))),
+      h('label', { class: 'qr-field' }, h('span', {}, 'Modelo do autocomplete (opcional: use um modelo mais barato, tipo "flash-lite")'), acModelIn),
+      h('label', { class: 'qr-field' }, h('span', {}, 'Limite de sugestões por dia'), h('div', { class: 'ver-row' }, acCap, h('small', { class: 'muted' }, `Hoje: ${acUsed()} usadas`))),
       h('label', { class: 'qr-field' }, h('span', {}, 'Avisar página sem verificação há mais de (meses)'), months),
       status);
     draw();

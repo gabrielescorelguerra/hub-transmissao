@@ -209,15 +209,22 @@ export function createAiTools(ed) {
   }
 
   // ───────── autocomplete ─────────
+  // Barato de propósito: contexto curto (sem lista de páginas), poucos tokens de saída, modelo opcional mais barato,
+  // modo manual (Ctrl+Espaço), pausa maior e limite diário.
   function attachComplete(pageEl) {
-    let ghost = null, ac = null, timer = null, skip = false;
+    let ghost = null, ac = null, timer = null, skip = false, lastAsked = '', capWarned = false;
     const clear = () => { clearTimeout(timer); ac?.abort(); ac = null; ghost?.remove(); ghost = null; };
-    async function request(ta) {
-      const v = ta.value; if (document.activeElement !== ta || ta.selectionStart !== v.length || v.trim().length < 12 || v.startsWith('/') || v.length > 3000) return;
+    async function request(ta, manual = false) {
+      const v = ta.value; const c = AI.cfg();
+      if (document.activeElement !== ta || ta.selectionStart !== v.length || v.trim().length < (manual ? 3 : 20) || v.startsWith('/') || v.length > 2500) return;
+      if (!manual && v === lastAsked) return;                       // não repete o mesmo pedido (ex.: depois do Esc)
+      if (AI.acUsed() >= c.acDaily) { if (!capWarned) { capWarned = true; toast(`Limite diário do autocomplete atingido (${c.acDaily}). Ajuste em IA → Configurar IA.`, { ms: 5000 }); } return; }
+      lastAsked = v; AI.acBump();
       const idx = +(ta.closest('.blk')?.dataset.i ?? ed.doc.blocks.length);
+      const before = idx > 0 ? blocksToMd(ed.doc.blocks.slice(Math.max(0, idx - 2), idx)).slice(-450) : '';
       ac = new AbortController(); const mine = ac;
-      let r; try { r = await AI.complete({ system: SYSTEM, signal: mine.signal, maxTokens: 110, temperature: 0.3,
-        prompt: `${pageCtx(idx)}\n\nTrecho que está sendo escrito (continue DE ONDE PAROU):\n"""\n${v}\n"""\n\nEscreva só a continuação imediata (até 2 frases curtas, ou o próximo item se for lista). Não repita o texto acima, não explique, não use aspas.` }); } catch { return; }
+      let r; try { r = await AI.complete({ system: 'Continue o texto em português do Brasil (documentação de transmissão ao vivo). Responda só com a continuação curta (até 2 frases), sem repetir o texto e sem aspas.', signal: mine.signal, maxTokens: 60, temperature: 0.3, model: c.acModel || undefined,
+        prompt: `${before ? `Antes:\n${before}\n\n` : ''}Continue de onde parou:\n${v.slice(-700)}` }); } catch { return; }
       if (mine !== ac || ta.value !== v || document.activeElement !== ta) return;
       let s = r.text.replace(/^["“]|["”]$/g, ''); if (s.startsWith(v.trim())) s = s.slice(v.trim().length);
       if (!s.trim()) return;
@@ -234,10 +241,12 @@ export function createAiTools(ed) {
     pageEl.addEventListener('input', (e) => {
       const ta = e.target; clear(); if (skip) { skip = false; return; }
       if (!ta.matches?.('textarea.mdsrc')) return;
-      const c = AI.cfg(); if (!c.autocomplete || !AI.isConfigured()) return;
-      timer = setTimeout(() => request(ta), 1100);
+      const c = AI.cfg(); if (c.acMode !== 'auto' || !AI.isConfigured()) return;
+      timer = setTimeout(() => request(ta), 1500);
     });
     pageEl.addEventListener('keydown', (e) => {
+      const ta = e.target;
+      if (e.ctrlKey && e.code === 'Space' && ta.matches?.('textarea.mdsrc') && AI.cfg().acMode !== 'off' && AI.isConfigured()) { e.preventDefault(); e.stopPropagation(); clear(); request(ta, true); return; }
       if (!ghost) return;
       if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); accept(); }
       else if (e.key === 'Escape') { e.stopPropagation(); clear(); }

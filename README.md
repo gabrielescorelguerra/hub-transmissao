@@ -56,7 +56,7 @@ node --test tests/core.test.mjs
 
 Botão **IA** na barra do editor → **Configurar IA**: escolha Gemini ou OpenRouter e cole a sua chave. A chave fica só no `localStorage` do seu navegador (nunca vai para o repositório). A IA só propõe; nada é gravado sem você aceitar.
 
-- **Autocomplete:** sugere a continuação ao pausar a digitação (Tab aceita, Esc ignora). Desligado por padrão.
+- **Autocomplete:** desligado, manual (`Ctrl+Espaço`, gasta menos) ou automático ao pausar. Tab aceita, Esc ignora. Contexto curto, resposta de até 60 tokens, modelo próprio (mais barato) opcional e limite diário.
 - **Ações no bloco** (botão IA na barra do bloco): corrigir, melhorar, encurtar, simplificar, passo a passo, continuar ou instrução livre, com diff e edição antes de aceitar.
 - **Escrever com IA:** gera texto a partir de tópicos.
 - **Revisar esta página:** erros, passos confusos, termos inconsistentes e conteúdo possivelmente ultrapassado (opção de pesquisar na web e de colar um texto de referência). Também confere links internos quebrados, imagens sem alt e títulos, sem IA.
