@@ -43,6 +43,7 @@ export function createVisual(ed) {
     blocksEl = h('div', { class: 'blocks' });
     pageEl = h('article', { class: 'page ' + (device === 'desktop' ? '' : device) }, h('div', { class: 'title-wrap' }, titleIn), blocksEl);
     pageEl.addEventListener('paste', onPaste);
+    ed.ai?.attachComplete(pageEl);
     pageEl.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
     pageEl.addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); addImageBlock(f, blocks().length); } });
     canvas.append(tools, pageEl, fileIn);
@@ -86,6 +87,7 @@ export function createVisual(ed) {
         h('button', { type: 'button', title: 'Código inline', onmousedown: keep, onclick: () => inlineCode(), style: { fontFamily: 'var(--mono)' } }, '</>'),
         btn('link', 'Link', (e) => linkPop(e.currentTarget))] : []),
       h('span', { class: 'sep' }),
+      ...(textual ? [h('button', { type: 'button', class: 'ai-btn', title: 'Ações com IA', onmousedown: keep, onclick: (e) => ed.ai?.blockMenu(e.currentTarget, b) }, icon('sparkles', 14), 'IA'), h('span', { class: 'sep' })] : []),
       btn('arrow-up', 'Mover para cima', () => move(b, -1)), btn('arrow-down', 'Mover para baixo', () => move(b, 1)),
       btn('copy', 'Duplicar', () => { const c = structuredClone(b); c.dirty = true; blocks().splice(i() + 1, 0, c); ed.touch(); renderBlocks(i() + 1); }),
       btn('trash', 'Excluir bloco', () => remove(b), 'danger'));
@@ -412,6 +414,16 @@ export function createVisual(ed) {
 
   const onDocClick = (e) => { if (blocksEl && !e.target.closest('.blk') && !e.target.closest('.btoolbar') && !e.target.closest('.slash')) { blocksEl.querySelectorAll('.blk.sel').forEach((x) => { x.classList.remove('sel'); x.querySelector('.btoolbar')?.remove(); }); sel = null; closeSlash(); } };
   document.addEventListener('mousedown', onDocClick);
+
+  ed.visualApi = {
+    selected: () => (sel && blocks().includes(sel) ? sel : null),
+    replaceBlock(b, list) { const i = blocks().indexOf(b); if (i < 0) return; blocks().splice(i, 1, ...list); ed.touch(); sel = null; renderBlocks(); },
+    insertAfter(b, list) {
+      const bl = blocks(); const only = bl.length === 1 && bl[0].type === 'p' && !bl[0].text;
+      if (only) bl.splice(0, 1, ...list); else bl.splice(b ? bl.indexOf(b) + 1 : bl.length, 0, ...list);
+      ed.touch(); sel = null; renderBlocks();
+    },
+  };
 
   return {
     mount,

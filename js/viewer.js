@@ -93,6 +93,7 @@ export async function mountViewer(root, firstPath, ctx = {}) {
     const i = flat.findIndex((p) => p.path === path); const prev = flat[i - 1], next = flat[i + 1];
     const pg = (p, cls, lab) => h('a', { class: cls, href: '#/docs/' + p.path, onmouseenter: () => S.loadPage(p.path).catch(() => {}) }, h('small', {}, lab), h('b', {}, p.label));
     main.append(crumbs, h('h1', { class: 'doc-title' }, accent ? h('span', { class: 'title-ic' }, icon(node.icon || 'file-text', 30, accent)) : null, title), h('article', { class: 'prose', html }),
+      /^\d{4}-\d{2}-\d{2}$/.test(page.fm.verified || '') ? h('p', { class: 'verified-note' }, icon('check', 13), `Última verificação: ${page.fm.verified.split('-').reverse().join('/')}`) : null,
       h('div', { class: 'pager' }, prev ? pg(prev, '', '« Anterior') : h('span', { style: { flex: 1 } }), next ? pg(next, 'next', 'Próxima »') : h('span', { style: { flex: 1 } })));
     if (!animate && !reduce()) { main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); }
     if (page.fm.toc !== false && toc.length) {

@@ -50,10 +50,10 @@ export function pickDoc(m, current = '') {
         onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); sel = v; finish(v); } else if (e.key === ' ') { e.preventDefault(); sel = v; draw(); } } });
       if (isCat && !q) r.append(h('button', { type: 'button', class: `dp-chev${open.has(n.id) ? ' open' : ''}`, 'aria-label': open.has(n.id) ? 'Recolher' : 'Expandir', onclick: (e) => { e.stopPropagation(); open.has(n.id) ? open.delete(n.id) : open.add(n.id); draw(); } }, icon('chev-r', 14)));
       else r.append(h('span', { class: 'dp-chev spacer' }));
-      r.append(icon(n.icon || (isCat ? 'folder' : 'file-text'), 16, col || 'currentColor'), h('span', { class: 'dp-label' }, n.label),
+      r.append(...[icon(n.icon || (isCat ? 'folder' : 'file-text'), 16, col || 'currentColor'), h('span', { class: 'dp-label' }, n.label),
         crumb ? h('span', { class: 'dp-crumb' }, crumb) : null,
         isCat ? h('span', { class: 'docpick-tag' }, `Pasta · ${Tree.pagesUnder(n).length}`) : null,
-        on ? icon('check', 15, 'var(--primary)') : null);
+        on ? icon('check', 15, 'var(--primary)') : null].filter(Boolean));
       return r;
     };
     const draw = () => {

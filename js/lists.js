@@ -6,6 +6,11 @@ import { docPickerButton, resolveRef } from './editor/docpicker.js';
 import { CONFIG } from './config.js';
 import * as S from './store.js';
 import * as Tree from './tree.js';
+import * as AI from './ai.js';
+import { pagePath } from './config.js';
+import { parseFrontmatter } from './md.js';
+import { pickDoc } from './editor/docpicker.js';
+import { modal } from './ui.js';
 
 const CFG = {
   checklist: {
@@ -113,7 +118,42 @@ export async function mountList(root, kind, ctx = {}) {
         h('button', { class: 'dashed l-add', onclick: () => { sec.items.push({ id: uid(), type: 'subtitle', text: 'Novo subtítulo' }); save(); render(); } }, icon('plus', 14), 'Adicionar subtítulo')));
       main.append(box);
     });
-    if (editing) main.append(h('button', { class: 'dashed', onclick: () => { data.sections.push({ id: uid(), title: 'Nova seção', items: [] }); save(); render(); } }, icon('plus', 14), 'Nova seção'));
+    if (editing) main.append(h('div', { class: 'l-addrow' },
+      h('button', { class: 'dashed l-add', onclick: () => { data.sections.push({ id: uid(), title: 'Nova seção', items: [] }); save(); render(); } }, icon('plus', 14), 'Nova seção'),
+      h('button', { class: 'dashed l-add', onclick: genFromPage }, icon('sparkles', 14), 'Gerar itens a partir de uma página (IA)')));
+  }
+
+  // IA: lê uma página de tutorial e propõe itens de checklist para o usuário validar.
+  async function genFromPage() {
+    if (!await AI.ensureConfigured()) return;
+    const ref = await pickDoc(m, '');
+    if (!ref) return;
+    if (ref.startsWith('folder:')) { toast('Escolha uma página, não uma pasta.'); return; }
+    const raw = await S.readText(pagePath(ref));
+    if (!raw) { toast('Página não encontrada.', { type: 'error' }); return; }
+    const { data: fm, body } = parseFrontmatter(raw);
+    const wait = toast('A IA está lendo a página…', { ms: 90000 });
+    let res;
+    try {
+      res = await AI.complete({ maxTokens: 2500, temperature: 0.2,
+        system: 'Você transforma tutoriais de transmissão ao vivo em itens de checklist curtos, em português do Brasil. Cada item é uma ação verificável que começa com verbo. Não invente passos que não estejam no texto.',
+        prompt: 'Página: ' + (fm.title || ref) + '\n\n"""\n' + body.slice(0, 20000) + '\n"""\n\nResponda SOMENTE com JSON: {"secao":"título curto da seção","itens":[{"texto":"ação curta","obs":"observação opcional curta ou vazio"}]}. No máximo 20 itens, na ordem em que devem ser feitos.' });
+    } catch (e) { wait.remove(); toast(e.message, { type: 'error' }); return; }
+    wait.remove();
+    let j;
+    try { j = AI.parseJson(res.text); } catch (e) { toast(e.message, { type: 'error' }); return; }
+    const items = (j.itens || []).filter((i) => i && i.texto);
+    if (!items.length) { toast('A IA não encontrou itens nessa página.'); return; }
+    const title = h('input', { class: 'input', value: j.secao || fm.title || 'Nova seção', 'aria-label': 'Nome da seção' });
+    const rows = items.map((it) => { const cb = h('input', { type: 'checkbox', checked: true }); const tx = h('input', { class: 'input', value: it.texto, 'aria-label': 'Texto do item' }); return { cb, tx, obs: it.obs || '', el: h('label', { class: 'ai-pick' }, cb, tx) }; });
+    const mod = modal({ title: 'Itens sugeridos', sub: 'Desmarque o que não serve e edite o texto. Cada item fica ligado a esta página.', width: 600,
+      body: h('div', { class: 'qr-form' }, h('label', { class: 'qr-field' }, h('span', {}, 'Seção'), title), ...rows.map((r) => r.el)),
+      footer: [h('button', { class: 'btn', onclick: () => mod.close() }, 'Cancelar'), h('span', { class: 'grow' }), h('button', { class: 'btn primary', onclick: () => {
+        const chosen = rows.filter((r) => r.cb.checked && r.tx.value.trim());
+        if (!chosen.length) { toast('Nenhum item marcado.'); return; }
+        data.sections.push({ id: uid(), title: title.value.trim() || 'Nova seção', items: chosen.map((r) => ({ id: uid(), text: r.tx.value.trim(), note: r.obs, doc: ref })) });
+        save(); mod.close(); render(); toast(chosen.length + ' item(ns) adicionados. Publique para salvar.', { type: 'ok' });
+      } }, icon('check', 14), 'Adicionar ao checklist')] });
   }
 
   // Mensagens: cada uma tem o texto principal (msg.text) e variações opcionais (msg.alts).

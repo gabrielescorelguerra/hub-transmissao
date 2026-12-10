@@ -10,6 +10,7 @@ import { createPanel } from './panel.js';
 import { createCode } from './code.js';
 import { openPublish } from './publish.js';
 import { pickIcon } from './iconpicker.js';
+import { createAiTools } from './ai-tools.js';
 
 const LSget = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const LSset = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignora */ } };
@@ -71,6 +72,7 @@ export async function mountEditor(root, initialPath) {
     if ('hidden' in patch) mPatch.hidden = patch.hidden || undefined;
     if ('draft' in patch) { mPatch.draft = patch.draft || undefined; fmPatch.draft = patch.draft || undefined; }
     if ('toc' in patch) fmPatch.toc = patch.toc;
+    if ('verified' in patch) fmPatch.verified = patch.verified;
     if ('description' in patch) fmPatch.description = patch.description;
     if ('collapsed' in patch) mPatch.collapsed = patch.collapsed || undefined;
     if (Object.keys(mPatch).length) S.editManifest((m) => { const t = Tree.find(m, node.id)?.node; if (t) { Object.assign(t, mPatch); Object.keys(mPatch).forEach((k) => mPatch[k] === undefined && delete t[k]); } });
@@ -158,6 +160,7 @@ export async function mountEditor(root, initialPath) {
   const visual = createVisual(ed);
   const panel = createPanel(ed);
   const code = createCode(ed);
+  ed.ai = createAiTools(ed);
   ed.sidebar = sidebar; ed.visual = visual; ed.panel = panel; ed.code = code;
   ed.afterDocCommit = () => code.syncFromStore();
 
@@ -205,6 +208,7 @@ export async function mountEditor(root, initialPath) {
     h('div', { class: 'seg', role: 'tablist' }, segBtns),
     h('div', { class: 'side r' },
       h('span', { class: 'sync' }, statusDot, statusTxt),
+      h('button', { class: 'btn', onclick: (e) => ed.ai.mainMenu(e.currentTarget) }, icon('sparkles', 15), 'IA'),
       h('button', { class: 'btn', onclick: () => ed.openPreview() }, icon('eye', 15), 'Pré-visualizar'),
       pubBtn,
       h('button', { class: 'icon-btn', 'aria-label': 'Conta', title: user.login, onclick: (e) => menu(e.currentTarget, [

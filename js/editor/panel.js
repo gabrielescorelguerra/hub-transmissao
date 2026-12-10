@@ -3,6 +3,8 @@ import { h, icon, clear, colorField } from '../ui.js';
 import { pagePath } from '../config.js';
 import * as S from '../store.js';
 import * as Tree from '../tree.js';
+import { cfg } from '../ai.js';
+import { todayIso, monthsSince, fmtDate } from './ai-tools.js';
 
 export function createPanel(ed) {
   const el = h('aside', { class: 'ed-panel', 'aria-label': 'Propriedades' });
@@ -13,6 +15,16 @@ export function createPanel(ed) {
     return b;
   };
   const field = (label, input, hint) => h('div', { class: 'field' }, h('label', {}, label), input, hint ? h('span', { class: 'hint' }, hint) : null);
+
+  function verifiedField(n) {
+    const v = ed.doc?.fm.verified || '';
+    const mo = v ? monthsSince(v) : null; const months = cfg().staleMonths;
+    const stale = !v || (mo !== null && mo > months);
+    const set = (val) => { ed.updateMeta(n, { verified: val }); render(); };
+    const date = h('input', { class: 'input', type: 'date', value: /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '', 'aria-label': 'Data da última verificação', onchange: (e) => set(e.target.value) });
+    return field('Última verificação', h('div', { class: 'ver-row' }, date, h('button', { class: 'btn sm', onclick: () => set(todayIso()) }, icon('check', 13), 'Verificada hoje')),
+      stale ? h('span', { class: 'hint ver-warn' }, v ? `Sem verificação há ${Math.floor(mo)} meses. Confira se o conteúdo ainda está certo.` : 'Nunca verificada. Confira o conteúdo e marque a data.') : h('span', { class: 'hint' }, `Verificada em ${fmtDate(v)}.`));
+  }
 
   function refreshSync() {
     const n = ed.node();
@@ -60,6 +72,8 @@ export function createPanel(ed) {
     } else if (tab === 'page') {
       const slug = h('input', { class: 'input', value: n.path, 'aria-label': 'Endereço', style: { fontFamily: 'var(--mono)', fontSize: '12.5px' }, onchange: async (e) => { if (!(await ed.renamePath(n, e.target.value))) e.target.value = n.path; } });
       body.append(field('Nome no menu', labelIn, 'Pode ser diferente do título da página.'), iconRow, colorRow, field('Endereço (caminho)', slug, 'Renomear move o arquivo ao publicar.'),
+        h('hr', { class: 'hr' }),
+        verifiedField(n),
         h('hr', { class: 'hr' }),
         h('div', { class: 'toggle-row' }, h('span', {}, 'Mostrar índice (TOC)'), toggle(ed.doc?.fm.toc !== false, (v) => ed.updateMeta(n, { toc: v }), 'Mostrar índice')),
         h('div', { class: 'toggle-row' }, h('span', {}, 'Ocultar do menu'), toggle(n.hidden, (v) => ed.updateMeta(n, { hidden: v }), 'Ocultar do menu')),
